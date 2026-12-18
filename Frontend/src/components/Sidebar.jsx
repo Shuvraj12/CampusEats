@@ -1,5 +1,6 @@
 
 import { NavLink, useNavigate } from 'react-router-dom'
+import { clearStoredAuth } from '../services/api'
 import {
   LayoutDashboard,
   Utensils,
@@ -82,7 +83,7 @@ function Sidebar() {
         <button
           type="button"
           onClick={() => {
-            localStorage.removeItem('adminLoggedIn')
+            clearStoredAuth()
             navigate('/login', { replace: true })
           }}
           className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-red-400 hover:bg-slate-800"
