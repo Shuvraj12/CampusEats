@@ -1,5 +1,6 @@
 
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 import {
   Package,
   Users,
@@ -65,7 +66,7 @@ const shortcuts = [
 
 function Dashboard() {
   const navigate = useNavigate()
-  const admin = JSON.parse(localStorage.getItem('admin') || '{}')
+  const { admin } = useAuth()
 
   return (
     <div className="space-y-8">
@@ -73,7 +74,7 @@ function Dashboard() {
       {/* Welcome Section */}
       <div>
         <h1 className="text-2xl font-bold text-slate-800">
-          Welcome back, {admin.name || 'Admin'}!
+          Welcome back, {admin?.name || 'Admin'}!
         </h1>
         <p className="mt-1 text-sm text-slate-500">
           Here's an overview of your canteen management system.

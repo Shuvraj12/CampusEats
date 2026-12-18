@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { Plus, Minus, Search, X, LayoutGrid, Carrot, Flame, Cookie, Droplets, Wheat } from 'lucide-react'
-import initialInventory from '../data/inventoryData'
+import { useCallback, useEffect, useState } from 'react'
+import { Plus, Minus, Search, X, Trash2, LayoutGrid, Carrot, Flame, Cookie, Droplets, Wheat } from 'lucide-react'
+import api, { getErrorMessage } from '../services/api'
 import './Inventory.css'
 
 const sections = [
@@ -11,18 +11,52 @@ const sections = [
   { key: 'dairy_grains', label: 'Dairy & Grains', icon: Wheat, unit: 'kg' }
 ]
 
-const statuses = { available: 'Available', low: 'Low Stock', out: 'Out of Stock' }
+const statuses = {
+  available: 'Available',
+  low: 'Low Stock',
+  out: 'Out of Stock'
+}
+
+const statusFilters = [
+  ['all', 'All Statuses'],
+  ['available', 'Available'],
+  ['low', 'Low Stock'],
+  ['out', 'Out of Stock'],
+  ['expired', 'Expired'],
+  ['soon', 'Expiring Soon']
+]
 
 const getStatus = (item) =>
   item.qty <= 0 ? 'out' : item.qty <= item.threshold ? 'low' : 'available'
 
 const formatQty = (value, unit) =>
-  ['kg', 'L'].includes(unit) ? value.toFixed(2) : String(value)
+  ['kg', 'L'].includes(unit) ? Number(value).toFixed(2) : String(value)
 
 const formatDate = (date) =>
   date
     ? new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
     : '—'
+
+const getExpiryState = (date) => {
+  if (!date) return null
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const expiryDate = new Date(`${date}T00:00:00`)
+  const diffDays = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24))
+  if (diffDays < 0) return 'expired'
+  if (diffDays <= 3) return 'soon'
+  return null
+}
+
+const matchesStatusFilter = (item, filter) => {
+  if (filter === 'all') return true
+  if (filter === 'expired') return getExpiryState(item.expiry) === 'expired'
+  if (filter === 'soon') return getExpiryState(item.expiry) === 'soon'
+  if (filter === 'available') {
+    return getStatus(item) === 'available' && getExpiryState(item.expiry) !== 'expired'
+  }
+  return getStatus(item) === filter
+}
 
 const getStep = (item) => {
   if (['g', 'mL'].includes(item.unit)) return 100
@@ -33,18 +67,72 @@ const getStep = (item) => {
 const btn = (active) => (active ? 'inv-btn active' : 'inv-btn')
 
 function Inventory() {
-  const [items, setItems] = useState(initialInventory)
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [pageError, setPageError] = useState('')
   const [section, setSection] = useState('all')
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
   const [form, setForm] = useState(null) // null means the popup is closed
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [busyId, setBusyId] = useState(null)
 
-  const count = (key) => items.filter((item) => getStatus(item) === key).length
+  const loadItems = useCallback(async () => {
+    try {
+      setLoading(true)
+      setPageError('')
+      const { data } = await api.get('/inventory')
+      setItems(data.items || [])
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Failed to load inventory items.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadItems()
+  }, [loadItems])
+
+  useEffect(() => {
+    if (!form && !deleteTarget) return
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Escape') return
+      if (deleteTarget && !deleting) {
+        setDeleteTarget(null)
+        setDeleteError('')
+      } else if (form && !saving) {
+        setForm(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [form, saving, deleteTarget, deleting])
+
+  // Stats reflect the currently selected category
+  const sectionItems = section === 'all' ? items : items.filter((item) => item.section === section)
+  const count = (key) => sectionItems.filter((item) => matchesStatusFilter(item, key)).length
+
   const query = search.trim().toLowerCase()
   const matches = (item) =>
     `${item.name} ${item.sku} ${item.storage || ''}`.toLowerCase().includes(query) &&
-    (status === 'all' || getStatus(item) === status)
+    matchesStatusFilter(item, status)
+
+  const filteredSections = sections
+    .filter((s) => section === 'all' || section === s.key)
+    .map((s) => ({
+      ...s,
+      rows: items.filter((item) => item.section === s.key && matches(item))
+    }))
+
+  const isFiltered = query.length > 0 || status !== 'all'
+  const visibleSections = isFiltered
+    ? filteredSections.filter((s) => s.rows.length > 0)
+    : filteredSections
 
   const openForm = (item) => {
     setError('')
@@ -53,37 +141,95 @@ function Inventory() {
     setForm({ section: chosen.key, sku: '', name: '', qty: '', threshold: '', unit: chosen.unit, storage: 'Chilled', expiry: '' })
   }
 
+  const openDeleteModal = (item) => {
+    setDeleteError('')
+    setDeleteTarget(item)
+  }
+
+  const closeDeleteModal = () => {
+    if (deleting) return
+    setDeleteTarget(null)
+    setDeleteError('')
+  }
+
   const change = (e) => {
     const { name, value } = e.target
     const unit = name === 'section' ? sections.find((s) => s.key === value).unit : null
     setForm({ ...form, [name]: value, ...(unit && { unit }) })
   }
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault()
+    setError('')
     const sku = form.sku.trim().toUpperCase()
     const name = form.name.trim()
+    const qty = Number(form.qty)
+    const threshold = Number(form.threshold)
+
     if (!sku || !name) return setError('Enter a SKU and product name.')
+    if (!Number.isFinite(qty) || qty < 0) return setError('Quantity must be a non-negative number.')
+    if (!Number.isFinite(threshold) || threshold < 0) return setError('Minimum must be a non-negative number.')
     if (items.some((item) => item.sku === sku && item.id !== form.id)) {
       return setError('This SKU is already used.')
     }
-    const saved = {
-      ...form,
-      id: form.id || String(Date.now()),
+
+    const payload = {
+      section: form.section,
       sku,
       name,
-      qty: Number(form.qty),
-      threshold: Number(form.threshold),
+      qty,
+      threshold,
+      unit: form.unit,
       storage: form.section === 'liquid' ? form.storage || 'Chilled' : undefined,
       expiry: form.expiry || null
     }
-    setItems(form.id ? items.map((item) => (item.id === form.id ? saved : item)) : [saved, ...items])
-    setForm(null)
+
+    try {
+      setSaving(true)
+      if (form.id) {
+        const { data } = await api.put(`/inventory/${form.id}`, payload)
+        setItems((current) => current.map((item) => (item.id === form.id ? data.item : item)))
+      } else {
+        const { data } = await api.post('/inventory', payload)
+        setItems((current) => [data.item, ...current])
+      }
+      setForm(null)
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to save item.'))
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const adjust = (item, direction) => {
-    const qty = Math.max(0, Math.round((item.qty + direction * getStep(item)) * 100) / 100)
-    setItems((current) => current.map((i) => (i.id === item.id ? { ...i, qty } : i)))
+  const adjust = async (item, direction) => {
+    const delta = direction * getStep(item)
+    try {
+      setBusyId(item.id)
+      setPageError('')
+      const { data } = await api.patch(`/inventory/${item.id}/adjust`, { delta })
+      setItems((current) => current.map((i) => (i.id === item.id ? data.item : i)))
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Failed to update quantity.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    try {
+      setDeleting(true)
+      setDeleteError('')
+      setBusyId(deleteTarget.id)
+      await api.delete(`/inventory/${deleteTarget.id}`)
+      setItems((current) => current.filter((i) => i.id !== deleteTarget.id))
+      setDeleteTarget(null)
+    } catch (err) {
+      setDeleteError(getErrorMessage(err, 'Failed to delete item.'))
+    } finally {
+      setDeleting(false)
+      setBusyId(null)
+    }
   }
 
   const field = (label, name, props) => (
@@ -91,6 +237,13 @@ function Inventory() {
       {label}
       <input className="inv-input" name={name} value={form[name]} onChange={change} required {...props} />
     </label>
+  )
+
+  const readOnlyField = (label, value) => (
+    <div className="inv-label">
+      <span>{label}</span>
+      <div className="inv-readonly" aria-readonly="true">{value}</div>
+    </div>
   )
 
   const select = (label, name, options) => (
@@ -101,6 +254,9 @@ function Inventory() {
       </select>
     </label>
   )
+
+  const activeSectionLabel =
+    sections.find((s) => s.key === form?.section)?.label || form?.section || ''
 
   return (
     <div className="inv-page">
@@ -114,12 +270,21 @@ function Inventory() {
         </button>
       </div>
 
+      {pageError && (
+        <div className="inv-banner" role="alert">
+          <span>{pageError}</span>
+          <button type="button" onClick={loadItems} className="inv-btn danger">Retry</button>
+        </div>
+      )}
+
       <div className="inv-stats">
         {[
-          ['Total Items', items.length, ''],
+          ['Total Items', sectionItems.length, ''],
           ['Available', count('available'), 'available'],
           ['Low Stock', count('low'), 'low'],
-          ['Out of Stock', count('out'), 'out']
+          ['Out of Stock', count('out'), 'out'],
+          ['Expired', count('expired'), 'expired'],
+          ['Expiring Soon', count('soon'), 'soon']
         ].map(([label, value, color]) => (
           <div key={label} className="inv-card inv-stat">
             <p className={`inv-stat-label ${color}`}>{label}</p>
@@ -142,71 +307,110 @@ function Inventory() {
             <Search size={16} />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or SKU" className="inv-input" />
           </div>
-          {[['all', 'All Statuses'], ...Object.entries(statuses)].map(([key, label]) => (
+          {statusFilters.map(([key, label]) => (
             <button key={key} onClick={() => setStatus(key)} className={btn(status === key)}>{label}</button>
           ))}
         </div>
       </div>
 
-      {sections.filter((s) => section === 'all' || section === s.key).map(({ key, label, icon: Icon }) => {
-        const rows = items.filter((item) => item.section === key && matches(item))
-        const headings = ['SKU', 'Product', ...(key === 'liquid' ? ['Storage'] : []), 'Available', 'Minimum', 'Status', 'Expiry', 'Actions']
-        return (
-          <section key={key} className="inv-card inv-section">
-            <h2 className="inv-section-title">
-              <Icon size={18} /> {label}
-            </h2>
-            <div className="inv-table-wrap">
-              <table className="inv-table">
-                <thead>
-                  <tr>{headings.map((h) => <th key={h}>{h}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {rows.length === 0 && (
-                    <tr><td colSpan={headings.length} className="inv-empty">No matching items.</td></tr>
-                  )}
-                  {rows.map((item) => {
-                    const state = getStatus(item)
-                    return (
-                      <tr key={item.id} className={state}>
-                        <td className="inv-sku">{item.sku}</td>
-                        <td className="inv-name">{item.name}</td>
-                        {key === 'liquid' && <td>{item.storage}</td>}
-                        <td className="inv-qty">{formatQty(item.qty, item.unit)} {item.unit}</td>
-                        <td className="inv-muted">{formatQty(item.threshold, item.unit)} {item.unit}</td>
-                        <td>
-                          <span className={`inv-badge ${state}`}>{statuses[state]}</span>
-                        </td>
-                        <td>{formatDate(item.expiry)}</td>
-                        <td>
-                          <div className="inv-actions">
-                            <button aria-label={`Decrease ${item.name}`} disabled={item.qty <= 0} onClick={() => adjust(item, -1)} className="inv-btn"><Minus size={14} /></button>
-                            <button aria-label={`Increase ${item.name}`} onClick={() => adjust(item, 1)} className={btn(false)}><Plus size={14} /></button>
-                            <button onClick={() => openForm(item)} className={btn(getStatus(item) === 'out')}>
-                              {getStatus(item) === 'out' ? 'Restock' : 'Edit'}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )
-      })}
+      {loading ? (
+        <div className="inv-card inv-stat" style={{ textAlign: 'center', color: '#64748b' }}>
+          Loading inventory...
+        </div>
+      ) : visibleSections.length === 0 ? (
+        <div className="inv-card inv-stat" style={{ textAlign: 'center', color: '#64748b' }}>
+          No matching items.
+        </div>
+      ) : (
+        visibleSections.map(({ key, label, icon: Icon, rows }) => {
+          const headings = ['SKU', 'Product', ...(key === 'liquid' ? ['Storage'] : []), 'Available', 'Minimum', 'Status', 'Expiry', 'Actions']
+          return (
+            <section key={key} className="inv-card inv-section">
+              <h2 className="inv-section-title">
+                <Icon size={18} /> {label}
+              </h2>
+              <div className="inv-table-wrap">
+                <table className="inv-table">
+                  <thead>
+                    <tr>{headings.map((h) => <th key={h}>{h}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {rows.length === 0 && (
+                      <tr><td colSpan={headings.length} className="inv-empty">No matching items.</td></tr>
+                    )}
+                    {rows.map((item) => {
+                      const state = getStatus(item)
+                      const expiryState = getExpiryState(item.expiry)
+                      const isBusy = busyId === item.id
+                      return (
+                        <tr key={item.id} className={state}>
+                          <td className="inv-sku">{item.sku}</td>
+                          <td className="inv-name">{item.name}</td>
+                          {key === 'liquid' && <td>{item.storage}</td>}
+                          <td className="inv-qty">{formatQty(item.qty, item.unit)} {item.unit}</td>
+                          <td className="inv-muted">{formatQty(item.threshold, item.unit)} {item.unit}</td>
+                          <td>
+                            <span className={`inv-badge ${state}`}>{statuses[state]}</span>
+                          </td>
+                          <td>
+                            {formatDate(item.expiry)}
+                            {expiryState === 'expired' && <span className="inv-expiry-note expired">Expired</span>}
+                            {expiryState === 'soon' && <span className="inv-expiry-note soon">Expiring soon</span>}
+                          </td>
+                          <td>
+                            <div className="inv-actions">
+                              <button aria-label={`Decrease ${item.name}`} disabled={isBusy || item.qty <= 0} onClick={() => adjust(item, -1)} className="inv-btn"><Minus size={14} /></button>
+                              <button aria-label={`Increase ${item.name}`} disabled={isBusy} onClick={() => adjust(item, 1)} className={btn(false)}><Plus size={14} /></button>
+                              <button disabled={isBusy} onClick={() => openForm(item)} className={btn(state === 'out')}>
+                                {state === 'out' ? 'Restock' : 'Edit'}
+                              </button>
+                              <button aria-label={`Delete ${item.name}`} disabled={isBusy} onClick={() => openDeleteModal(item)} className="inv-btn danger">
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )
+        })
+      )}
 
       {form && (
-        <div className="inv-overlay">
-          <form onSubmit={save} className="inv-card inv-form">
+        <div
+          className="inv-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving) setForm(null)
+          }}
+        >
+          <form
+            onSubmit={save}
+            className="inv-card inv-form"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="inv-modal-title"
+          >
             <div className="inv-modal-head">
-              <h3>{form.id ? 'Edit Item' : 'Add Item'}</h3>
-              <button type="button" aria-label="Close" onClick={() => setForm(null)} className="inv-close"><X size={20} /></button>
+              <h3 id="inv-modal-title">{form.id ? 'Edit Item' : 'Add Item'}</h3>
+              <button type="button" aria-label="Close" disabled={saving} onClick={() => setForm(null)} className="inv-close"><X size={20} /></button>
             </div>
-            {select('Section', 'section', sections.map((s) => [s.key, s.label]))}
-            {field('SKU Code', 'sku')}
-            {field('Product Name', 'name')}
+            {form.id ? (
+              <>
+                {readOnlyField('Section', activeSectionLabel)}
+                {readOnlyField('SKU Code', form.sku)}
+                {readOnlyField('Product Name', form.name)}
+              </>
+            ) : (
+              <>
+                {select('Section', 'section', sections.map((s) => [s.key, s.label]))}
+                {field('SKU Code', 'sku')}
+                {field('Product Name', 'name')}
+              </>
+            )}
             {form.section === 'liquid' && select('Storage', 'storage', [['Chilled', 'Chilled'], ['Ambient', 'Ambient']])}
             <div className="inv-grid-3">
               {field('Quantity', 'qty', { type: 'number', min: 0, step: 'any' })}
@@ -215,8 +419,50 @@ function Inventory() {
             </div>
             {field('Expiry Date', 'expiry', { type: 'date', required: false })}
             {error && <p className="inv-error">{error}</p>}
-            <button type="submit" className="inv-btn active inv-save">Save Item</button>
+            <div className="inv-modal-actions">
+              <button type="button" disabled={saving} onClick={() => setForm(null)} className="inv-btn">Cancel</button>
+              <button type="submit" disabled={saving} className="inv-btn active">
+                {saving ? 'Saving...' : 'Save Item'}
+              </button>
+            </div>
           </form>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="inv-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeDeleteModal()
+          }}
+        >
+          <div
+            className="inv-card inv-confirm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="inv-delete-title"
+          >
+            <div className="inv-modal-head">
+              <h3 id="inv-delete-title" className="inv-confirm-title">
+                <Trash2 size={18} /> Delete Item
+              </h3>
+              <button type="button" aria-label="Close" disabled={deleting} onClick={closeDeleteModal} className="inv-close">
+                <X size={20} />
+              </button>
+            </div>
+            <p className="inv-confirm-text">
+              Are you sure you want to delete <strong>{deleteTarget.name}</strong> ({deleteTarget.sku}) from inventory? This action cannot be undone.
+            </p>
+            {deleteError && <p className="inv-error">{deleteError}</p>}
+            <div className="inv-modal-actions">
+              <button type="button" disabled={deleting} onClick={closeDeleteModal} className="inv-btn">
+                Cancel
+              </button>
+              <button type="button" disabled={deleting} onClick={confirmDelete} className="inv-btn danger-solid">
+                {deleting ? 'Deleting...' : 'Delete Item'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
