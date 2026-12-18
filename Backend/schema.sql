@@ -9,3 +9,60 @@ CREATE TABLE IF NOT EXISTS admins (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS inventory_items (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  section    ENUM('vegetables', 'masalas', 'biscuits', 'liquid', 'dairy_grains') NOT NULL,
+  sku        VARCHAR(50) NOT NULL UNIQUE,
+  name       VARCHAR(150) NOT NULL,
+  storage    ENUM('Chilled', 'Ambient') NULL,
+  qty        DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+  threshold  DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+  unit       ENUM('kg', 'g', 'packs', 'boxes', 'L', 'mL', 'bottles') NOT NULL,
+  expiry     DATE NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+INSERT IGNORE INTO inventory_items (section, sku, name, storage, qty, threshold, unit, expiry) VALUES
+  -- 1. Fresh Vegetables (7 items)
+  ('vegetables', 'SLD-VEG-01', 'Ladyfinger (Bhindi)', NULL, 10.00, 5.00, 'kg', '2026-12-18'),
+  ('vegetables', 'SLD-VEG-02', 'Potato (Aloo)', NULL, 35.00, 12.00, 'kg', '2027-01-12'),
+  ('vegetables', 'SLD-VEG-03', 'Tomato (Tamatar)', NULL, 0.00, 8.00, 'kg', NULL),
+  ('vegetables', 'SLD-VEG-04', 'Onion (Pyaz)', NULL, 28.00, 10.00, 'kg', '2027-01-20'),
+  ('vegetables', 'SLD-VEG-05', 'Cauliflower (Phool Gobhi)', NULL, 4.00, 6.00, 'kg', '2026-12-16'),
+  ('vegetables', 'SLD-VEG-06', 'Spinach (Palak)', NULL, 6.50, 4.00, 'kg', '2026-12-15'),
+  ('vegetables', 'SLD-VEG-07', 'Green Chili (Hari Mirch)', NULL, 1.20, 2.00, 'kg', '2026-12-19'),
+
+  -- 2. Indian Masalas & Spices (10 items)
+  ('masalas', 'SLD-MSL-01', 'Jeera (Cumin Seeds)', NULL, 2.50, 1.00, 'kg', '2027-11-30'),
+  ('masalas', 'SLD-MSL-02', 'Lal Mirch Powder (Red Chili)', NULL, 3.00, 1.50, 'kg', '2027-10-15'),
+  ('masalas', 'SLD-MSL-03', 'Haldi Powder (Turmeric)', NULL, 0.80, 1.50, 'kg', '2027-09-15'),
+  ('masalas', 'SLD-MSL-04', 'Dhania Powder (Coriander)', NULL, 4.00, 1.50, 'kg', '2027-10-01'),
+  ('masalas', 'SLD-MSL-05', 'Garam Masala', NULL, 0.00, 1.00, 'kg', NULL),
+  ('masalas', 'SLD-MSL-06', 'Rai / Sarson (Mustard Seeds)', NULL, 2.00, 1.00, 'kg', '2027-11-20'),
+  ('masalas', 'SLD-MSL-07', 'Hing (Asafoetida)', NULL, 0.25, 0.30, 'kg', '2027-08-10'),
+  ('masalas', 'SLD-MSL-08', 'Kashmiri Lal Mirch', NULL, 2.20, 1.00, 'kg', '2027-10-25'),
+  ('masalas', 'SLD-MSL-09', 'Amchur Powder', NULL, 1.50, 0.75, 'kg', '2027-07-30'),
+  ('masalas', 'SLD-MSL-10', 'Kasuri Methi', NULL, 0.00, 0.50, 'kg', NULL),
+
+  -- 3. Biscuits & Packaged Tea Snacks (6 items)
+  ('biscuits', 'SLD-BSC-01', 'Parle-G Glucose Biscuits', NULL, 45.00, 20.00, 'packs', '2027-05-15'),
+  ('biscuits', 'SLD-BSC-02', 'Britannia Good Day Cashew', NULL, 12.00, 15.00, 'packs', '2027-04-22'),
+  ('biscuits', 'SLD-BSC-03', 'Britannia Marie Gold', NULL, 30.00, 15.00, 'packs', '2027-06-10'),
+  ('biscuits', 'SLD-BSC-04', 'Sunfeast Dark Fantasy', NULL, 0.00, 10.00, 'packs', NULL),
+  ('biscuits', 'SLD-BSC-05', 'Monaco Salted Biscuits', NULL, 22.00, 12.00, 'packs', '2027-05-01'),
+  ('biscuits', 'SLD-BSC-06', 'Rusk / Toast Tea Packs', NULL, 8.00, 12.00, 'packs', '2027-02-18'),
+
+  -- 4. Liquid Food Inventory (5 items)
+  ('liquid', 'LIQ-DRY-01', 'Amul Taaza Toned Milk', 'Chilled', 25.00, 12.00, 'L', '2026-12-16'),
+  ('liquid', 'LIQ-OIL-01', 'Mustard Oil (Kachi Ghani)', 'Ambient', 8.00, 5.00, 'L', '2027-10-12'),
+  ('liquid', 'LIQ-OIL-02', 'Pure Cow Ghee', 'Ambient', 3.50, 4.00, 'L', '2027-09-20'),
+  ('liquid', 'LIQ-DRY-02', 'Fresh Curd / Chaas', 'Chilled', 0.00, 8.00, 'L', NULL),
+  ('liquid', 'LIQ-CHU-01', 'Tamarind & Mint Chutney Base', 'Chilled', 6.00, 3.00, 'L', '2026-12-20'),
+
+  -- 5. Dairy Solids & Grains/Pulses (4 items)
+  ('dairy_grains', 'SLD-DRY-01', 'Paneer (Fresh Malai)', NULL, 4.00, 5.00, 'kg', '2026-12-16'),
+  ('dairy_grains', 'SLD-GRN-01', 'Basmati Rice', NULL, 50.00, 15.00, 'kg', '2027-08-15'),
+  ('dairy_grains', 'SLD-GRN-02', 'Toor Dal', NULL, 22.00, 10.00, 'kg', '2027-08-01'),
+  ('dairy_grains', 'SLD-GRN-03', 'Besan (Gram Flour)', NULL, 15.00, 6.00, 'kg', '2027-06-30');
