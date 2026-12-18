@@ -5,12 +5,15 @@
 .inv-card { border: 1px solid #e2e8f0; border-radius: 0.75rem; background: #fff; }
 
 .inv-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
-@media (min-width: 1024px) { .inv-stats { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 768px) { .inv-stats { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1200px) { .inv-stats { grid-template-columns: repeat(6, 1fr); } }
 .inv-stat { padding: 1.25rem; }
 .inv-stat-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: #64748b; }
 .inv-stat-label.available { color: #047857; }
 .inv-stat-label.low { color: #b45309; }
 .inv-stat-label.out { color: #be123c; }
+.inv-stat-label.expired { color: #9f1239; }
+.inv-stat-label.soon { color: #b45309; }
 .inv-stat-value { margin-top: 0.5rem; font-size: 1.875rem; font-weight: 700; }
 
 .inv-filters { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; }
@@ -53,3 +56,16 @@
 .inv-close { color: #94a3b8; cursor: pointer; }
 .inv-error { font-size: 0.875rem; color: #e11d48; }
 .inv-save { align-self: flex-end; }
+.inv-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border: 1px solid #fecdd3; border-radius: 0.75rem; background: #fff1f2; color: #9f1239; font-size: 0.875rem; }
+.inv-btn.danger { background: #fff1f2; color: #be123c; }
+.inv-btn.danger:hover { background: #ffe4e6; }
+.inv-expiry-note { margin-left: 0.5rem; padding: 0.125rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600; }
+.inv-expiry-note.expired { background: #ffe4e6; color: #9f1239; }
+.inv-expiry-note.soon { background: #fef3c7; color: #92400e; }
+.inv-modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; }
+.inv-readonly { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 0.5rem; background: #f8fafc; color: #475569; font-size: 0.875rem; font-weight: 500; cursor: default; user-select: none; }
+.inv-confirm { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 26rem; padding: 1.5rem; }
+.inv-confirm-title { display: flex; align-items: center; gap: 0.5rem; color: #be123c; font-weight: 700; }
+.inv-confirm-text { font-size: 0.875rem; line-height: 1.5; color: #475569; }
+.inv-btn.danger-solid { background: #e11d48; color: #fff; }
+.inv-btn.danger-solid:hover { background: #be123c; }
