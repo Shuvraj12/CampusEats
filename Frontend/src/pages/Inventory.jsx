@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Minus, Search, X, Trash2, LayoutGrid, Carrot, Flame, Cookie, Droplets, Wheat } from 'lucide-react'
+import { Plus, Minus, Search, X, Trash2, Save, RotateCcw, LayoutGrid, Carrot, Flame, Cookie, Droplets, Wheat } from 'lucide-react'
 import api, { getErrorMessage } from '../services/api'
 import './Inventory.css'
 
@@ -64,12 +64,39 @@ const getStep = (item) => {
   return 1
 }
 
+const isItemDirty = (original, edited) => {
+  if (!original || !edited) return false
+  return (
+    original.section !== edited.section ||
+    original.sku !== edited.sku ||
+    original.name !== edited.name ||
+    (original.storage || null) !== (edited.storage || null) ||
+    Number(original.qty) !== Number(edited.qty) ||
+    Number(original.threshold) !== Number(edited.threshold) ||
+    original.unit !== edited.unit ||
+    (original.expiry || null) !== (edited.expiry || null)
+  )
+}
+
+const toPayload = (item) => ({
+  section: item.section,
+  sku: item.sku,
+  name: item.name,
+  qty: Number(item.qty),
+  threshold: Number(item.threshold),
+  unit: item.unit,
+  storage: item.section === 'liquid' ? item.storage || 'Chilled' : undefined,
+  expiry: item.expiry || null
+})
+
 const btn = (active) => (active ? 'inv-btn active' : 'inv-btn')
 
 function Inventory() {
   const [items, setItems] = useState([])
+  const [pendingEdits, setPendingEdits] = useState({})
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
   const [section, setSection] = useState('all')
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
@@ -79,14 +106,20 @@ function Inventory() {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [savingAll, setSavingAll] = useState(false)
   const [busyId, setBusyId] = useState(null)
+
+  const pendingIds = Object.keys(pendingEdits)
+  const pendingCount = pendingIds.length
 
   const loadItems = useCallback(async () => {
     try {
       setLoading(true)
       setPageError('')
+      setSuccessMessage('')
       const { data } = await api.get('/inventory')
       setItems(data.items || [])
+      setPendingEdits({})
     } catch (err) {
       setPageError(getErrorMessage(err, 'Failed to load inventory items.'))
     } finally {
@@ -97,6 +130,16 @@ function Inventory() {
   useEffect(() => {
     loadItems()
   }, [loadItems])
+
+  useEffect(() => {
+    if (pendingCount === 0) return
+    const handleBeforeUnload = (e) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [pendingCount])
 
   useEffect(() => {
     if (!form && !deleteTarget) return
@@ -113,8 +156,13 @@ function Inventory() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [form, saving, deleteTarget, deleting])
 
+  // Merge staged edits over saved DB rows so UI and stats reflect pending changes
+  const effectiveItems = items.map((item) => pendingEdits[item.id] || item)
+
   // Stats reflect the currently selected category
-  const sectionItems = section === 'all' ? items : items.filter((item) => item.section === section)
+  const sectionItems = section === 'all'
+    ? effectiveItems
+    : effectiveItems.filter((item) => item.section === section)
   const count = (key) => sectionItems.filter((item) => matchesStatusFilter(item, key)).length
 
   const query = search.trim().toLowerCase()
@@ -126,13 +174,43 @@ function Inventory() {
     .filter((s) => section === 'all' || section === s.key)
     .map((s) => ({
       ...s,
-      rows: items.filter((item) => item.section === s.key && matches(item))
+      rows: effectiveItems.filter((item) => item.section === s.key && matches(item))
     }))
 
   const isFiltered = query.length > 0 || status !== 'all'
   const visibleSections = isFiltered
     ? filteredSections.filter((s) => s.rows.length > 0)
     : filteredSections
+
+  const stageItemEdit = (updatedItem) => {
+    const original = items.find((item) => item.id === updatedItem.id)
+    if (!original) return
+    setSuccessMessage('')
+    setPageError('')
+    setPendingEdits((current) => {
+      const next = { ...current }
+      if (isItemDirty(original, updatedItem)) {
+        next[updatedItem.id] = updatedItem
+      } else {
+        delete next[updatedItem.id]
+      }
+      return next
+    })
+  }
+
+  const discardRow = (id) => {
+    setPendingEdits((current) => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+  }
+
+  const discardAll = () => {
+    setPendingEdits({})
+    setPageError('')
+    setSuccessMessage('')
+  }
 
   const openForm = (item) => {
     setError('')
@@ -158,7 +236,7 @@ function Inventory() {
     setForm({ ...form, [name]: value, ...(unit && { unit }) })
   }
 
-  const save = async (e) => {
+  const saveForm = async (e) => {
     e.preventDefault()
     setError('')
     const sku = form.sku.trim().toUpperCase()
@@ -173,26 +251,30 @@ function Inventory() {
       return setError('This SKU is already used.')
     }
 
-    const payload = {
+    const normalized = {
+      ...(form.id && { id: form.id }),
       section: form.section,
       sku,
       name,
-      qty,
-      threshold,
+      qty: Math.round(qty * 100) / 100,
+      threshold: Math.round(threshold * 100) / 100,
       unit: form.unit,
       storage: form.section === 'liquid' ? form.storage || 'Chilled' : undefined,
       expiry: form.expiry || null
     }
 
+    // Existing items stage changes so they are committed via row Save or Save All
+    if (form.id) {
+      stageItemEdit(normalized)
+      setForm(null)
+      return
+    }
+
     try {
       setSaving(true)
-      if (form.id) {
-        const { data } = await api.put(`/inventory/${form.id}`, payload)
-        setItems((current) => current.map((item) => (item.id === form.id ? data.item : item)))
-      } else {
-        const { data } = await api.post('/inventory', payload)
-        setItems((current) => [data.item, ...current])
-      }
+      const { data } = await api.post('/inventory', toPayload(normalized))
+      setItems((current) => [data.item, ...current])
+      setSuccessMessage(`Added "${data.item.name}".`)
       setForm(null)
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to save item.'))
@@ -201,17 +283,49 @@ function Inventory() {
     }
   }
 
-  const adjust = async (item, direction) => {
-    const delta = direction * getStep(item)
+  const adjust = (item, direction) => {
+    const qty = Math.max(0, Math.round((Number(item.qty) + direction * getStep(item)) * 100) / 100)
+    stageItemEdit({ ...item, qty })
+  }
+
+  const commitRow = async (item) => {
+    const pending = pendingEdits[item.id]
+    if (!pending) return
     try {
       setBusyId(item.id)
       setPageError('')
-      const { data } = await api.patch(`/inventory/${item.id}/adjust`, { delta })
+      setSuccessMessage('')
+      const { data } = await api.put(`/inventory/${item.id}`, toPayload(pending))
       setItems((current) => current.map((i) => (i.id === item.id ? data.item : i)))
+      discardRow(item.id)
+      setSuccessMessage(`Saved changes to "${data.item.name}".`)
     } catch (err) {
-      setPageError(getErrorMessage(err, 'Failed to update quantity.'))
+      setPageError(getErrorMessage(err, `Failed to save "${item.name}".`))
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const commitAll = async () => {
+    if (pendingCount === 0) return
+    const payload = Object.values(pendingEdits).map((item) => ({
+      id: item.id,
+      ...toPayload(item)
+    }))
+
+    try {
+      setSavingAll(true)
+      setPageError('')
+      setSuccessMessage('')
+      const { data } = await api.put('/inventory/bulk', { items: payload })
+      const updatedById = new Map((data.items || []).map((item) => [item.id, item]))
+      setItems((current) => current.map((item) => updatedById.get(item.id) || item))
+      setPendingEdits({})
+      setSuccessMessage(`Saved changes to ${payload.length} ${payload.length === 1 ? 'item' : 'items'}.`)
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Failed to save all changes.'))
+    } finally {
+      setSavingAll(false)
     }
   }
 
@@ -223,6 +337,7 @@ function Inventory() {
       setBusyId(deleteTarget.id)
       await api.delete(`/inventory/${deleteTarget.id}`)
       setItems((current) => current.filter((i) => i.id !== deleteTarget.id))
+      discardRow(deleteTarget.id)
       setDeleteTarget(null)
     } catch (err) {
       setDeleteError(getErrorMessage(err, 'Failed to delete item.'))
@@ -265,15 +380,40 @@ function Inventory() {
           <h1 className="inv-title">Inventory Management</h1>
           <p className="inv-subtitle">Pure veg raw stock and pantry control</p>
         </div>
-        <button onClick={() => openForm()} className={btn(true)}>
-          <Plus size={16} /> Add Item
-        </button>
+        <div className="inv-header-actions">
+          {pendingCount > 0 && (
+            <button type="button" disabled={savingAll} onClick={discardAll} className="inv-btn">
+              <RotateCcw size={15} /> Discard All
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={pendingCount === 0 || savingAll}
+            onClick={commitAll}
+            className={btn(pendingCount > 0)}
+          >
+            <Save size={15} />
+            {savingAll ? 'Saving All...' : pendingCount > 0 ? `Save All (${pendingCount})` : 'Save All'}
+          </button>
+          <button type="button" onClick={() => openForm()} className={btn(true)}>
+            <Plus size={16} /> Add Item
+          </button>
+        </div>
       </div>
 
       {pageError && (
         <div className="inv-banner" role="alert">
           <span>{pageError}</span>
           <button type="button" onClick={loadItems} className="inv-btn danger">Retry</button>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="inv-success-banner" role="status">
+          <span>{successMessage}</span>
+          <button type="button" aria-label="Dismiss message" onClick={() => setSuccessMessage('')} className="inv-close">
+            <X size={16} />
+          </button>
         </div>
       )}
 
@@ -298,7 +438,7 @@ function Inventory() {
           {[{ key: 'all', label: 'All Inventory', icon: LayoutGrid }, ...sections].map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => setSection(key)} className={btn(section === key)}>
               <Icon size={14} /> {label}
-              <span>({key === 'all' ? items.length : items.filter((i) => i.section === key).length})</span>
+              <span>({key === 'all' ? effectiveItems.length : effectiveItems.filter((i) => i.section === key).length})</span>
             </button>
           ))}
         </div>
@@ -341,11 +481,15 @@ function Inventory() {
                     {rows.map((item) => {
                       const state = getStatus(item)
                       const expiryState = getExpiryState(item.expiry)
-                      const isBusy = busyId === item.id
+                      const isDirty = Boolean(pendingEdits[item.id])
+                      const isBusy = savingAll || busyId === item.id
                       return (
-                        <tr key={item.id} className={state}>
+                        <tr key={item.id} className={`${state}${isDirty ? ' dirty' : ''}`}>
                           <td className="inv-sku">{item.sku}</td>
-                          <td className="inv-name">{item.name}</td>
+                          <td className="inv-name">
+                            {item.name}
+                            {isDirty && <span className="inv-unsaved-tag">Unsaved</span>}
+                          </td>
                           {key === 'liquid' && <td>{item.storage}</td>}
                           <td className="inv-qty">{formatQty(item.qty, item.unit)} {item.unit}</td>
                           <td className="inv-muted">{formatQty(item.threshold, item.unit)} {item.unit}</td>
@@ -361,9 +505,29 @@ function Inventory() {
                             <div className="inv-actions">
                               <button aria-label={`Decrease ${item.name}`} disabled={isBusy || item.qty <= 0} onClick={() => adjust(item, -1)} className="inv-btn"><Minus size={14} /></button>
                               <button aria-label={`Increase ${item.name}`} disabled={isBusy} onClick={() => adjust(item, 1)} className={btn(false)}><Plus size={14} /></button>
-                              <button disabled={isBusy} onClick={() => openForm(item)} className={btn(state === 'out')}>
+                              <button disabled={isBusy} onClick={() => openForm(item)} className={btn(state === 'out' && !isDirty)}>
                                 {state === 'out' ? 'Restock' : 'Edit'}
                               </button>
+                              <button
+                                aria-label={`Save ${item.name}`}
+                                disabled={!isDirty || isBusy}
+                                onClick={() => commitRow(item)}
+                                className={btn(isDirty)}
+                              >
+                                <Save size={14} />
+                                {busyId === item.id ? 'Saving...' : 'Save'}
+                              </button>
+                              {isDirty && (
+                                <button
+                                  aria-label={`Undo changes for ${item.name}`}
+                                  title="Undo changes"
+                                  disabled={isBusy}
+                                  onClick={() => discardRow(item.id)}
+                                  className="inv-btn"
+                                >
+                                  <RotateCcw size={14} />
+                                </button>
+                              )}
                               <button aria-label={`Delete ${item.name}`} disabled={isBusy} onClick={() => openDeleteModal(item)} className="inv-btn danger">
                                 <Trash2 size={14} />
                               </button>
@@ -388,7 +552,7 @@ function Inventory() {
           }}
         >
           <form
-            onSubmit={save}
+            onSubmit={saveForm}
             className="inv-card inv-form"
             role="dialog"
             aria-modal="true"
@@ -422,7 +586,7 @@ function Inventory() {
             <div className="inv-modal-actions">
               <button type="button" disabled={saving} onClick={() => setForm(null)} className="inv-btn">Cancel</button>
               <button type="submit" disabled={saving} className="inv-btn active">
-                {saving ? 'Saving...' : 'Save Item'}
+                {saving ? 'Saving...' : form.id ? 'Apply Changes' : 'Save Item'}
               </button>
             </div>
           </form>

@@ -136,6 +136,77 @@ router.post('/', async (req, res) => {
   }
 })
 
+// Bulk update multiple inventory items atomically
+router.put('/bulk', async (req, res) => {
+  const updates = req.body?.items
+  if (!Array.isArray(updates) || updates.length === 0) {
+    return res.status(400).json({ message: 'Provide at least one item to update.' })
+  }
+
+  const validated = []
+  const seenIds = new Set()
+  for (const raw of updates) {
+    const id = parseId(raw?.id)
+    if (!id) {
+      return res.status(400).json({ message: 'Each item must include a valid ID.' })
+    }
+    if (seenIds.has(id)) {
+      return res.status(400).json({ message: `Duplicate item ID ${id} in bulk update.` })
+    }
+    seenIds.add(id)
+
+    const { error, data } = validatePayload(raw)
+    if (error) {
+      return res.status(400).json({ message: `${raw?.sku || `Item #${id}`}: ${error}` })
+    }
+    validated.push({ id, data })
+  }
+
+  let connection
+  try {
+    connection = await pool.getConnection()
+    await connection.beginTransaction()
+
+    for (const { id, data } of validated) {
+      const [result] = await connection.execute(
+        `UPDATE inventory_items
+         SET section = ?, sku = ?, name = ?, storage = ?, qty = ?, threshold = ?, unit = ?, expiry = ?
+         WHERE id = ?`,
+        [data.section, data.sku, data.name, data.storage, data.qty, data.threshold, data.unit, data.expiry, id]
+      )
+      if (result.affectedRows === 0) {
+        await connection.rollback()
+        return res.status(404).json({ message: `Inventory item #${id} not found.` })
+      }
+    }
+
+    const ids = validated.map((entry) => entry.id)
+    const placeholders = ids.map(() => '?').join(', ')
+    const [rows] = await connection.execute(
+      `SELECT ${SELECT_COLUMNS} FROM inventory_items WHERE id IN (${placeholders})`,
+      ids
+    )
+
+    await connection.commit()
+    return res.json({ items: rows.map(formatItem) })
+  } catch (err) {
+    if (connection) {
+      try {
+        await connection.rollback()
+      } catch (rollbackError) {
+        console.error('Bulk update rollback error:', rollbackError)
+      }
+    }
+    if (err.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ message: 'One of the SKUs is already used.' })
+    }
+    console.error('Bulk update inventory error:', err)
+    return res.status(500).json({ message: 'Failed to save inventory changes' })
+  } finally {
+    if (connection) connection.release()
+  }
+})
+
 // Update an inventory item
 router.put('/:id', async (req, res) => {
   const id = parseId(req.params.id)
