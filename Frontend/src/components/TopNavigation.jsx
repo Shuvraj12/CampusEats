@@ -4,20 +4,19 @@ import {
   Utensils,
   Package,
   Users,
-  Boxes,
   MessageSquare,
   Bell,
   ChartNoAxesCombined,
   LogOut
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
+import ThemeToggle from './ThemeToggle'
 
 const tabs = [
   { name: 'Dashboard', path: '/', icon: LayoutDashboard },
   { name: 'Food Products', path: '/products', icon: Utensils },
   { name: 'Inventory', path: '/inventory', icon: Package },
   { name: 'Staff', path: '/employees', icon: Users },
-  { name: 'Stock', path: '/stock', icon: Boxes },
   { name: 'Feedback', path: '/feedback', icon: MessageSquare },
   { name: 'Notifications', path: '/notifications', icon: Bell },
   { name: 'Reports', path: '/reports', icon: ChartNoAxesCombined },
@@ -65,6 +64,7 @@ function TopNavigation() {
               {admin.name}
             </span>
           )}
+          <ThemeToggle />
           <button
             type="button"
             onClick={handleLogout}

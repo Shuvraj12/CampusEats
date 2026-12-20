@@ -9,6 +9,8 @@ const authRoutes = require('./routes/authRoutes')
 const inventoryRoutes = require('./routes/inventoryRoutes')
 const staffRoutes = require('./routes/staffRoutes')
 const staffAuthRoutes = require('./routes/staffAuthRoutes')
+const feedbackRoutes = require('./routes/feedbackRoutes')
+const reportRoutes = require('./routes/reportRoutes')
 
 if (!process.env.JWT_SECRET) {
   console.error('Missing required environment variable: JWT_SECRET')
@@ -30,6 +32,8 @@ app.use('/api/auth', authRoutes)
 app.use('/api/inventory', inventoryRoutes)
 app.use('/api/staff', staffRoutes)
 app.use('/api/staff-auth', staffAuthRoutes)
+app.use('/api/feedback', feedbackRoutes)
+app.use('/api/reports', reportRoutes)
 
 // Health check API
 app.get('/', (req, res) => {

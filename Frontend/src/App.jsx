@@ -5,9 +5,11 @@ import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Inventory from './pages/Inventory'
 import Employees from './pages/Employees'
-import Stock from './pages/Stock'
+import Feedback from './pages/Feedback'
+import Reports from './pages/Reports'
 import ProtectedRoute from './components/ProtectedRoute'
 import TopNavigation from './components/TopNavigation'
+import ThemeToggle from './components/ThemeToggle'
 import { useAuth } from './context/useAuth'
 
 function ComingSoon({ title }) {
@@ -31,6 +33,7 @@ function App() {
   return (
     <div className="min-h-screen bg-slate-50">
       {showTopNav && <TopNavigation />}
+      {isAuthPage && <ThemeToggle className="theme-toggle-floating" />}
 
       <main className={isAuthPage ? '' : 'p-6'}>
         <Routes>
@@ -65,15 +68,6 @@ function App() {
           />
 
           <Route
-            path="/stock"
-            element={
-              <ProtectedRoute>
-                <Stock />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
             path="/products"
             element={
               <ProtectedRoute>
@@ -86,7 +80,7 @@ function App() {
             path="/feedback"
             element={
               <ProtectedRoute>
-                <ComingSoon title="Feedback & Complaints" />
+                <Feedback />
               </ProtectedRoute>
             }
           />
@@ -104,7 +98,7 @@ function App() {
             path="/reports"
             element={
               <ProtectedRoute>
-                <ComingSoon title="Sales & Reports" />
+                <Reports />
               </ProtectedRoute>
             }
           />
