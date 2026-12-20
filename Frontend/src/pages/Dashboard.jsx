@@ -4,7 +4,6 @@ import { useAuth } from '../context/useAuth'
 import {
   Package,
   Users,
-  Boxes,
   Utensils,
   MessageSquare,
   Bell,
@@ -33,13 +32,6 @@ const shortcuts = [
     icon: Users,
     path: '/employees',
     color: 'bg-purple-100 text-purple-600'
-  },
-  {
-    title: 'Stock',
-    description: 'Check stock availability',
-    icon: Boxes,
-    path: '/stock',
-    color: 'bg-emerald-100 text-emerald-600'
   },
   {
     title: 'Feedback',
