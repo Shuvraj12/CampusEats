@@ -112,3 +112,16 @@ CREATE TABLE IF NOT EXISTS staff_activity_logs (
   INDEX idx_staff_activity_action (action),
   INDEX idx_staff_activity_created_at (created_at)
 );
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  submitted_by VARCHAR(100) NOT NULL,
+  type         ENUM('feedback', 'complaint') NOT NULL DEFAULT 'feedback',
+  category     ENUM('food_quality', 'hygiene', 'service', 'pricing', 'other') NOT NULL DEFAULT 'food_quality',
+  rating       TINYINT NULL,
+  message      TEXT NOT NULL,
+  status       ENUM('open', 'reviewed', 'resolved') NOT NULL DEFAULT 'open',
+  admin_note   VARCHAR(255) NULL,
+  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
