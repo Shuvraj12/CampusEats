@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS staff (
   role                     ENUM('manager', 'cashier', 'chef', 'helper', 'cleaner') NOT NULL DEFAULT 'cashier',
   phone                    VARCHAR(20) NULL,
   shift                    ENUM('morning', 'evening', 'full_day') NOT NULL DEFAULT 'full_day',
-  status                   ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+  status                   ENUM('active', 'suspended', 'inactive') NOT NULL DEFAULT 'active',
   password_hash            VARCHAR(255) NOT NULL,
   must_change_password     TINYINT(1) NOT NULL DEFAULT 1,
   temp_password_created_at TIMESTAMP NULL,
@@ -96,16 +96,19 @@ CREATE TABLE IF NOT EXISTS staff_sessions (
 );
 
 CREATE TABLE IF NOT EXISTS staff_activity_logs (
-  id           INT AUTO_INCREMENT PRIMARY KEY,
-  staff_id     INT NOT NULL,
-  session_id   INT NULL,
-  action       ENUM('login', 'logout', 'sale', 'password_changed', 'password_reset', 'status_change') NOT NULL,
-  product_name VARCHAR(150) NULL,
-  quantity     DECIMAL(10, 2) NULL,
-  unit         VARCHAR(30) NULL,
-  amount       DECIMAL(10, 2) NULL,
-  notes        VARCHAR(255) NULL,
-  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  id                INT AUTO_INCREMENT PRIMARY KEY,
+  staff_id          INT NOT NULL,
+  session_id        INT NULL,
+  action            ENUM('login', 'logout', 'sale', 'password_changed', 'password_reset', 'status_change', 'expiry_update', 'inventory_request') NOT NULL,
+  student_id        VARCHAR(40) NULL,
+  student_name      VARCHAR(100) NULL,
+  inventory_item_id INT NULL,
+  product_name      VARCHAR(150) NULL,
+  quantity          DECIMAL(10, 2) NULL,
+  unit              VARCHAR(30) NULL,
+  amount            DECIMAL(10, 2) NULL,
+  notes             VARCHAR(255) NULL,
+  created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
   FOREIGN KEY (session_id) REFERENCES staff_sessions(id) ON DELETE SET NULL,
   INDEX idx_staff_activity_staff_id (staff_id),
@@ -124,4 +127,60 @@ CREATE TABLE IF NOT EXISTS feedback (
   admin_note   VARCHAR(255) NULL,
   created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS students (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  student_id VARCHAR(40) NOT NULL UNIQUE,
+  name       VARCHAR(100) NOT NULL,
+  department VARCHAR(100) NULL,
+  photo_url  MEDIUMTEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT IGNORE INTO students (student_id, name, department, photo_url) VALUES
+  ('CDAC-2026-001', 'Aarav Sharma', 'PG-DAC', 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="24" fill="%23059669"/><circle cx="80" cy="60" r="28" fill="%23ecfdf5"/><path d="M32 138c8-28 28-42 48-42s40 14 48 42" fill="%23ecfdf5"/><text x="80" y="70" text-anchor="middle" font-family="Arial" font-size="22" font-weight="bold" fill="%23065f46">AS</text></svg>'),
+  ('CDAC-2026-002', 'Priya Verma', 'PG-DBDA', 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="24" fill="%230284c7"/><circle cx="80" cy="60" r="28" fill="%23e0f2fe"/><path d="M32 138c8-28 28-42 48-42s40 14 48 42" fill="%23e0f2fe"/><text x="80" y="70" text-anchor="middle" font-family="Arial" font-size="22" font-weight="bold" fill="%23075985">PV</text></svg>'),
+  ('CDAC-2026-003', 'Rohan Kulkarni', 'PG-DITISS', 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="24" fill="%237c3aed"/><circle cx="80" cy="60" r="28" fill="%23ede9fe"/><path d="M32 138c8-28 28-42 48-42s40 14 48 42" fill="%23ede9fe"/><text x="80" y="70" text-anchor="middle" font-family="Arial" font-size="22" font-weight="bold" fill="%235b21b6">RK</text></svg>'),
+  ('CDAC-2026-004', 'Ananya Nair', 'PG-DESD', 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="24" fill="%23db2777"/><circle cx="80" cy="60" r="28" fill="%23fce7f3"/><path d="M32 138c8-28 28-42 48-42s40 14 48 42" fill="%23fce7f3"/><text x="80" y="70" text-anchor="middle" font-family="Arial" font-size="22" font-weight="bold" fill="%239d174d">AN</text></svg>'),
+  ('CDAC-2026-005', 'Kabir Mehta', 'PG-DMC', 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="24" fill="%23d97706"/><circle cx="80" cy="60" r="28" fill="%23fef3c7"/><path d="M32 138c8-28 28-42 48-42s40 14 48 42" fill="%23fef3c7"/><text x="80" y="70" text-anchor="middle" font-family="Arial" font-size="22" font-weight="bold" fill="%2392400e">KM</text></svg>');
+
+CREATE TABLE IF NOT EXISTS inventory_update_requests (
+  id                  INT AUTO_INCREMENT PRIMARY KEY,
+  inventory_item_id   INT NOT NULL,
+  staff_id            INT NOT NULL,
+  request_type        ENUM('restock', 'edit') NOT NULL DEFAULT 'edit',
+  requested_qty       DECIMAL(10, 2) NULL,
+  requested_threshold DECIMAL(10, 2) NULL,
+  requested_unit      ENUM('kg', 'g', 'packs', 'boxes', 'L', 'mL', 'bottles') NULL,
+  requested_storage   ENUM('Chilled', 'Ambient') NULL,
+  requested_expiry    DATE NULL,
+  note                VARCHAR(255) NULL,
+  status              ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+  admin_note          VARCHAR(255) NULL,
+  reviewed_by         INT NULL,
+  reviewed_at         TIMESTAMP NULL,
+  created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (inventory_item_id) REFERENCES inventory_items(id) ON DELETE CASCADE,
+  FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
+  FOREIGN KEY (reviewed_by) REFERENCES admins(id) ON DELETE SET NULL,
+  INDEX idx_inv_req_status (status),
+  INDEX idx_inv_req_staff (staff_id)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id                INT AUTO_INCREMENT PRIMARY KEY,
+  audience          ENUM('admin', 'staff', 'both') NOT NULL,
+  type              ENUM('low_stock', 'out_of_stock', 'expired', 'expiring_soon', 'restocked', 'inventory_request', 'request_approved', 'request_rejected') NOT NULL,
+  title             VARCHAR(150) NOT NULL,
+  message           VARCHAR(500) NOT NULL,
+  inventory_item_id INT NULL,
+  request_id        INT NULL,
+  is_read_admin     TINYINT(1) NOT NULL DEFAULT 0,
+  is_read_staff     TINYINT(1) NOT NULL DEFAULT 0,
+  created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (inventory_item_id) REFERENCES inventory_items(id) ON DELETE SET NULL,
+  FOREIGN KEY (request_id) REFERENCES inventory_update_requests(id) ON DELETE SET NULL,
+  INDEX idx_notif_audience (audience),
+  INDEX idx_notif_created (created_at)
 );

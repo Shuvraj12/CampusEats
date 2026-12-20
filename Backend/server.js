@@ -11,6 +11,7 @@ const staffRoutes = require('./routes/staffRoutes')
 const staffAuthRoutes = require('./routes/staffAuthRoutes')
 const feedbackRoutes = require('./routes/feedbackRoutes')
 const reportRoutes = require('./routes/reportRoutes')
+const notificationRoutes = require('./routes/notificationRoutes')
 
 if (!process.env.JWT_SECRET) {
   console.error('Missing required environment variable: JWT_SECRET')
@@ -22,7 +23,7 @@ const app = express()
 // Middleware
 const allowedOrigins = process.env.CLIENT_ORIGIN
   ? process.env.CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
-  : ['http://localhost:5173', 'http://127.0.0.1:5173']
+  : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174']
 
 app.use(cors({ origin: allowedOrigins }))
 app.use(express.json({ limit: '1mb' }))
@@ -34,6 +35,7 @@ app.use('/api/staff', staffRoutes)
 app.use('/api/staff-auth', staffAuthRoutes)
 app.use('/api/feedback', feedbackRoutes)
 app.use('/api/reports', reportRoutes)
+app.use('/api/notifications', notificationRoutes)
 
 // Health check API
 app.get('/', (req, res) => {

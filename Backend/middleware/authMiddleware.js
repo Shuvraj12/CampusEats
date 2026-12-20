@@ -72,8 +72,19 @@ const requirePasswordChanged = async (req, res, next) => {
     )
     const staffMember = rows[0]
 
-    if (!staffMember || staffMember.status !== 'active') {
-      return res.status(403).json({ message: 'Staff account is inactive or not found' })
+    if (!staffMember) {
+      return res.status(401).json({ message: 'Staff account not found' })
+    }
+
+    if (staffMember.status === 'suspended') {
+      return res.status(403).json({
+        code: 'ACCOUNT_SUSPENDED',
+        message: 'Your staff account has been suspended by admin.'
+      })
+    }
+
+    if (staffMember.status !== 'active') {
+      return res.status(403).json({ message: 'Staff account is inactive' })
     }
 
     if (staffMember.must_change_password) {

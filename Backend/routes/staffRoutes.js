@@ -8,8 +8,8 @@ const router = express.Router()
 
 const VALID_ROLES = new Set(['manager', 'cashier', 'chef', 'helper', 'cleaner'])
 const VALID_SHIFTS = new Set(['morning', 'evening', 'full_day'])
-const VALID_STATUSES = new Set(['active', 'inactive'])
-const VALID_ACTIONS = new Set(['login', 'logout', 'sale', 'password_changed', 'password_reset', 'status_change'])
+const VALID_STATUSES = new Set(['active', 'suspended', 'inactive'])
+const VALID_ACTIONS = new Set(['login', 'logout', 'sale', 'password_changed', 'password_reset', 'status_change', 'expiry_update', 'inventory_request'])
 const USERNAME_REGEX = /^[a-z0-9._-]{3,32}$/
 
 const generateTempPassword = (length = 12) => {
@@ -72,6 +72,9 @@ const formatActivity = (row) => ({
   role: row.role,
   sessionId: row.session_id || null,
   action: row.action,
+  studentId: row.student_id || null,
+  studentName: row.student_name || null,
+  inventoryItemId: row.inventory_item_id || null,
   productName: row.product_name || null,
   quantity: row.quantity !== null && row.quantity !== undefined ? Number(row.quantity) : null,
   unit: row.unit || null,
@@ -199,6 +202,9 @@ router.get('/activity', async (req, res) => {
          al.staff_id,
          al.session_id,
          al.action,
+         al.student_id,
+         al.student_name,
+         al.inventory_item_id,
          al.product_name,
          al.quantity,
          al.unit,
@@ -351,6 +357,13 @@ router.put('/:id', async (req, res) => {
     )
 
     if (existing.status !== data.status) {
+      if (data.status === 'suspended' || data.status === 'inactive') {
+        await pool.execute(
+          'UPDATE staff_sessions SET logout_at = NOW() WHERE staff_id = ? AND logout_at IS NULL',
+          [id]
+        )
+        await pool.execute('UPDATE staff SET last_logout_at = NOW() WHERE id = ?', [id])
+      }
       await pool.execute(
         `INSERT INTO staff_activity_logs (staff_id, action, notes)
          VALUES (?, 'status_change', ?)`,
