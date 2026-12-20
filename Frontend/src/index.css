@@ -208,6 +208,12 @@ html.dark .inv-btn.danger { background: rgb(244 63 94 / 0.18); color: #fda4af; }
 html.dark .inv-btn.danger:hover { background: rgb(244 63 94 / 0.28); }
 html.dark .inv-btn.danger-solid { background: #e11d48; color: #fff; }
 html.dark .inv-btn.danger-solid:hover { background: #be123c; }
+html.dark .inv-btn.req-highlight { background: rgb(59 130 246 / 0.22); color: #93c5fd; }
+html.dark .inv-btn.req-highlight:hover { background: rgb(59 130 246 / 0.34); }
+html.dark .inv-req-heading { color: #f1f5f9; }
+html.dark .inv-req-item { background: #0f172a; border-color: #334155; }
+html.dark .inv-req-item.pending { background: rgb(245 158 11 / 0.12); border-color: rgb(245 158 11 / 0.35); }
+html.dark .inv-req-diff { color: #cbd5e1; }
 
 html.dark .inv-input,
 html.dark .inv-readonly {
@@ -337,6 +343,9 @@ html.dark .stf-badge.pending,
 html.dark .stf-badge.password_reset { background: rgb(245 158 11 / 0.2); color: #fcd34d; }
 html.dark .stf-badge.sale { background: rgb(139 92 246 / 0.22); color: #c4b5fd; }
 html.dark .stf-badge.status_change { background: rgb(244 63 94 / 0.22); color: #fda4af; }
+html.dark .stf-badge.suspended { background: rgb(244 63 94 / 0.22); color: #fda4af; }
+html.dark .stf-badge.expiry_update { background: rgb(245 158 11 / 0.2); color: #fcd34d; }
+html.dark .stf-badge.inventory_request { background: rgb(59 130 246 / 0.22); color: #93c5fd; }
 
 html.dark .stf-banner {
   background: rgb(244 63 94 / 0.14);

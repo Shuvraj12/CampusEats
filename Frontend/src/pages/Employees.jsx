@@ -12,7 +12,9 @@ import {
   Copy,
   Check,
   ShieldAlert,
-  Pencil
+  Pencil,
+  Ban,
+  CheckCircle2
 } from 'lucide-react'
 import api, { getErrorMessage } from '../services/api'
 import './Employees.css'
@@ -36,6 +38,8 @@ const ACTIVITY_ACTIONS = [
   ['login', 'Logins'],
   ['logout', 'Logouts'],
   ['sale', 'Products Sold'],
+  ['expiry_update', 'Expiry Updates'],
+  ['inventory_request', 'Update Requests'],
   ['password_changed', 'Password Changes'],
   ['password_reset', 'Password Resets'],
   ['status_change', 'Status Changes']
@@ -47,6 +51,8 @@ const ACTION_LABELS = {
   login: 'Login',
   logout: 'Logout',
   sale: 'Sale',
+  expiry_update: 'Expiry Update',
+  inventory_request: 'Update Request',
   password_changed: 'Password Changed',
   password_reset: 'Temp Password Issued',
   status_change: 'Status Change'
@@ -115,8 +121,10 @@ function Employees() {
   const [resetting, setResetting] = useState(false)
   const [resetError, setResetError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [suspendingId, setSuspendingId] = useState(null)
 
   const loadStaff = useCallback(async () => {
     try {
@@ -382,6 +390,9 @@ function Employees() {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return
+    if (deleteConfirmText.trim().toLowerCase() !== deleteTarget.username.toLowerCase()) {
+      return setDeleteError(`Type "${deleteTarget.username}" to confirm deletion.`)
+    }
     try {
       setDeleting(true)
       setDeleteError('')
@@ -393,6 +404,7 @@ function Employees() {
       }
       setSuccessMessage(`Deleted "${deleteTarget.name}".`)
       setDeleteTarget(null)
+      setDeleteConfirmText('')
       if (tab === 'activity') {
         loadActivity(String(deleteTarget.id) === selectedStaffId ? '' : selectedStaffId, actionFilter)
       }
@@ -400,6 +412,32 @@ function Employees() {
       setDeleteError(getErrorMessage(err, 'Failed to delete staff member.'))
     } finally {
       setDeleting(false)
+    }
+  }
+
+  const handleToggleSuspend = async (member) => {
+    const nextStatus = member.status === 'suspended' ? 'active' : 'suspended'
+    try {
+      setSuspendingId(member.id)
+      setPageError('')
+      setSuccessMessage('')
+      const { data } = await api.put(`/staff/${member.id}`, {
+        name: member.name,
+        role: member.role,
+        phone: member.phone || '',
+        shift: member.shift,
+        status: nextStatus
+      })
+      setStaffList((current) => current.map((m) => (m.id === member.id ? data.staff : m)))
+      setSuccessMessage(
+        nextStatus === 'suspended'
+          ? `Suspended "${member.name}". Their active session has been ended.`
+          : `Reactivated "${member.name}".`
+      )
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Failed to update staff status.'))
+    } finally {
+      setSuspendingId(null)
     }
   }
 
@@ -494,6 +532,7 @@ function Employees() {
             {[
               ['all', 'All Statuses'],
               ['active', 'Active'],
+              ['suspended', 'Suspended'],
               ['inactive', 'Inactive'],
               ['pending_pw', 'Temp Password']
             ].map(([key, label]) => (
@@ -584,7 +623,11 @@ function Employees() {
                       <td>{SHIFT_LABELS[member.shift] || member.shift}</td>
                       <td>
                         <span className={`stf-badge ${member.status}`}>
-                          {member.status === 'active' ? 'Active' : 'Inactive'}
+                          {member.status === 'active'
+                            ? 'Active'
+                            : member.status === 'suspended'
+                              ? 'Suspended'
+                              : 'Inactive'}
                         </span>
                       </td>
                       <td>
@@ -612,6 +655,16 @@ function Employees() {
                           </button>
                           <button
                             type="button"
+                            disabled={suspendingId === member.id}
+                            onClick={() => handleToggleSuspend(member)}
+                            className={`stf-btn ${member.status === 'suspended' ? 'active' : 'warn'}`}
+                          >
+                            {member.status === 'suspended'
+                              ? <><CheckCircle2 size={14} /> Reactivate</>
+                              : <><Ban size={14} /> Suspend</>}
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setResetError('')
                               setResetTarget(member)
@@ -625,6 +678,7 @@ function Employees() {
                             aria-label={`Delete ${member.name}`}
                             onClick={() => {
                               setDeleteError('')
+                              setDeleteConfirmText('')
                               setDeleteTarget(member)
                             }}
                             className="stf-btn danger"
@@ -658,6 +712,7 @@ function Employees() {
                     <th>Time</th>
                     <th>Staff</th>
                     <th>Action</th>
+                    <th>Student</th>
                     <th>Product Sold</th>
                     <th>Quantity</th>
                     <th>Amount</th>
@@ -667,8 +722,8 @@ function Employees() {
                 <tbody>
                   {filteredActivities.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="stf-empty">
-                        No activity recorded yet. Login, logout, password changes, and product sales from the Staff Login window will appear here.
+                      <td colSpan={8} className="stf-empty">
+                        No activity recorded yet. Login, logout, password changes, expiry updates, requests, and product sales from the Staff Login window will appear here.
                       </td>
                     </tr>
                   )}
@@ -683,6 +738,11 @@ function Employees() {
                         <span className={`stf-badge ${log.action}`}>
                           {ACTION_LABELS[log.action] || log.action}
                         </span>
+                      </td>
+                      <td>
+                        {log.studentId
+                          ? <><span className="stf-name">{log.studentName}</span> <span className="stf-username">({log.studentId})</span></>
+                          : '—'}
                       </td>
                       <td>{log.productName || '—'}</td>
                       <td>
@@ -837,6 +897,7 @@ function Employees() {
                 Status
                 <select className="stf-input" name="status" value={form.status} onChange={handleFormChange}>
                   <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
                   <option value="inactive">Inactive</option>
                 </select>
               </label>
@@ -1012,16 +1073,31 @@ function Employees() {
               </button>
             </div>
             <p className="stf-confirm-text">
-              Are you sure you want to delete <strong>{deleteTarget.name}</strong> (<code>@{deleteTarget.username}</code>)?
+              Are you sure you want to permanently delete <strong>{deleteTarget.name}</strong> (<code>@{deleteTarget.username}</code>)?
               Their login sessions and activity logs will also be permanently deleted.
             </p>
+            <label className="stf-label">
+              Type <code>{deleteTarget.username}</code> to verify permanent deletion
+              <input
+                className="stf-input"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder={deleteTarget.username}
+                autoComplete="off"
+              />
+            </label>
             {deleteError && <p className="stf-error">{deleteError}</p>}
             <div className="stf-modal-actions">
               <button type="button" disabled={deleting} onClick={() => setDeleteTarget(null)} className="stf-btn">
                 Cancel
               </button>
-              <button type="button" disabled={deleting} onClick={handleConfirmDelete} className="stf-btn danger-solid">
-                {deleting ? 'Deleting...' : 'Delete Staff'}
+              <button
+                type="button"
+                disabled={deleting || deleteConfirmText.trim().toLowerCase() !== deleteTarget.username.toLowerCase()}
+                onClick={handleConfirmDelete}
+                className="stf-btn danger-solid"
+              >
+                {deleting ? 'Deleting...' : 'Permanently Delete'}
               </button>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -10,6 +11,7 @@ import {
   LogOut
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
+import api from '../services/api'
 import ThemeToggle from './ThemeToggle'
 
 const tabs = [
@@ -25,6 +27,26 @@ const tabs = [
 function TopNavigation() {
   const { admin, logout } = useAuth()
   const navigate = useNavigate()
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    const fetchUnread = () => {
+      api.get('/notifications')
+        .then(({ data }) => {
+          if (active) setUnreadCount(Number(data?.unreadCount || 0))
+        })
+        .catch(() => {})
+    }
+    fetchUnread()
+    window.addEventListener('notifications:updated', fetchUnread)
+    const timer = setInterval(fetchUnread, 30000)
+    return () => {
+      active = false
+      clearInterval(timer)
+      window.removeEventListener('notifications:updated', fetchUnread)
+    }
+  }, [])
 
   const handleLogout = () => {
     logout()
@@ -53,6 +75,11 @@ function TopNavigation() {
               >
                 <Icon size={17} />
                 {tab.name}
+                {tab.path === '/notifications' && unreadCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                    {unreadCount}
+                  </span>
+                )}
               </NavLink>
             )
           })}

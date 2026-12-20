@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard'
 import Inventory from './pages/Inventory'
 import Employees from './pages/Employees'
 import Feedback from './pages/Feedback'
+import Notification from './pages/Notification'
 import Reports from './pages/Reports'
 import ProtectedRoute from './components/ProtectedRoute'
 import TopNavigation from './components/TopNavigation'
@@ -89,7 +90,7 @@ function App() {
             path="/notifications"
             element={
               <ProtectedRoute>
-                <ComingSoon title="Notifications" />
+                <Notification />
               </ProtectedRoute>
             }
           />

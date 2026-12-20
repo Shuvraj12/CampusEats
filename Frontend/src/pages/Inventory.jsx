@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Minus, Search, X, Trash2, Save, RotateCcw, LayoutGrid, Carrot, Flame, Cookie, Droplets, Wheat } from 'lucide-react'
+import { Plus, Minus, Search, X, Trash2, Save, RotateCcw, ClipboardList, Check, LayoutGrid, Carrot, Flame, Cookie, Droplets, Wheat } from 'lucide-react'
 import api, { getErrorMessage } from '../services/api'
 import './Inventory.css'
 
@@ -108,6 +108,13 @@ function Inventory() {
   const [saving, setSaving] = useState(false)
   const [savingAll, setSavingAll] = useState(false)
   const [busyId, setBusyId] = useState(null)
+  const [requests, setRequests] = useState([])
+  const [showRequests, setShowRequests] = useState(false)
+  const [reqBusyId, setReqBusyId] = useState(null)
+  const [reqError, setReqError] = useState('')
+  const [reqNoteById, setReqNoteById] = useState({})
+
+  const pendingRequestCount = requests.filter((r) => r.status === 'pending').length
 
   const pendingIds = Object.keys(pendingEdits)
   const pendingCount = pendingIds.length
@@ -117,8 +124,12 @@ function Inventory() {
       setLoading(true)
       setPageError('')
       setSuccessMessage('')
-      const { data } = await api.get('/inventory')
-      setItems(data.items || [])
+      const [invRes, reqRes] = await Promise.all([
+        api.get('/inventory'),
+        api.get('/inventory/requests')
+      ])
+      setItems(invRes.data.items || [])
+      setRequests(reqRes.data.requests || [])
       setPendingEdits({})
     } catch (err) {
       setPageError(getErrorMessage(err, 'Failed to load inventory items.'))
@@ -126,6 +137,49 @@ function Inventory() {
       setLoading(false)
     }
   }, [])
+
+  const loadRequests = useCallback(async () => {
+    try {
+      setReqError('')
+      const { data } = await api.get('/inventory/requests')
+      setRequests(data.requests || [])
+    } catch (err) {
+      setReqError(getErrorMessage(err, 'Failed to load update requests.'))
+    }
+  }, [])
+
+  const handleApproveRequest = async (reqItem) => {
+    try {
+      setReqBusyId(reqItem.id)
+      setReqError('')
+      const adminNote = reqNoteById[reqItem.id] || ''
+      const { data } = await api.post(`/inventory/requests/${reqItem.id}/approve`, { adminNote })
+      setItems((current) => current.map((i) => (i.id === data.item.id ? data.item : i)))
+      setRequests((current) => current.map((r) => (r.id === reqItem.id ? { ...r, status: 'approved', adminNote } : r)))
+      setSuccessMessage(`Approved update for "${reqItem.itemName}".`)
+      window.dispatchEvent(new Event('notifications:updated'))
+    } catch (err) {
+      setReqError(getErrorMessage(err, 'Failed to approve request.'))
+    } finally {
+      setReqBusyId(null)
+    }
+  }
+
+  const handleRejectRequest = async (reqItem) => {
+    try {
+      setReqBusyId(reqItem.id)
+      setReqError('')
+      const adminNote = reqNoteById[reqItem.id] || ''
+      await api.post(`/inventory/requests/${reqItem.id}/reject`, { adminNote })
+      setRequests((current) => current.map((r) => (r.id === reqItem.id ? { ...r, status: 'rejected', adminNote } : r)))
+      setSuccessMessage(`Rejected update request for "${reqItem.itemName}".`)
+      window.dispatchEvent(new Event('notifications:updated'))
+    } catch (err) {
+      setReqError(getErrorMessage(err, 'Failed to reject request.'))
+    } finally {
+      setReqBusyId(null)
+    }
+  }
 
   useEffect(() => {
     loadItems()
@@ -381,6 +435,17 @@ function Inventory() {
           <p className="inv-subtitle">Pure veg raw stock and pantry control</p>
         </div>
         <div className="inv-header-actions">
+          <button
+            type="button"
+            onClick={() => {
+              setShowRequests(true)
+              loadRequests()
+            }}
+            className={`inv-btn${pendingRequestCount > 0 ? ' req-highlight' : ''}`}
+          >
+            <ClipboardList size={15} />
+            {pendingRequestCount > 0 ? `Update Requests (${pendingRequestCount})` : 'Update Requests'}
+          </button>
           {pendingCount > 0 && (
             <button type="button" disabled={savingAll} onClick={discardAll} className="inv-btn">
               <RotateCcw size={15} /> Discard All
@@ -590,6 +655,94 @@ function Inventory() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {showRequests && (
+        <div
+          className="inv-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !reqBusyId) setShowRequests(false)
+          }}
+        >
+          <div
+            className="inv-card inv-requests-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="inv-req-title"
+          >
+            <div className="inv-modal-head">
+              <h3 id="inv-req-title" className="inv-req-heading">
+                <ClipboardList size={18} /> Staff Inventory Update Requests
+              </h3>
+              <button type="button" aria-label="Close" onClick={() => setShowRequests(false)} className="inv-close">
+                <X size={20} />
+              </button>
+            </div>
+            {reqError && <p className="inv-error">{reqError}</p>}
+            {requests.length === 0 ? (
+              <p className="inv-muted" style={{ textAlign: 'center', padding: '1.5rem 0' }}>
+                No staff update requests yet.
+              </p>
+            ) : (
+              <div className="inv-req-list">
+                {requests.map((r) => {
+                  const isBusy = reqBusyId === r.id
+                  return (
+                    <div key={r.id} className={`inv-req-item ${r.status}`}>
+                      <div className="inv-modal-head">
+                        <div>
+                          <strong>{r.itemName}</strong> <span className="inv-sku">({r.sku})</span>
+                          <p className="inv-muted" style={{ fontSize: '0.75rem', marginTop: '0.15rem' }}>
+                            By {r.staffName} (@{r.staffUsername}) · {new Date(r.createdAt).toLocaleString('en-IN')}
+                          </p>
+                        </div>
+                        <span className={`inv-badge ${r.status === 'approved' ? 'available' : r.status === 'rejected' ? 'out' : 'low'}`}>
+                          {r.status}
+                        </span>
+                      </div>
+                      <div className="inv-req-diff">
+                        {r.requestedQty !== null && (
+                          <span>Qty: {r.currentQty} → <strong>{r.requestedQty} {r.requestedUnit || r.currentUnit}</strong></span>
+                        )}
+                        {r.requestedThreshold !== null && (
+                          <span>Min: {r.currentThreshold} → <strong>{r.requestedThreshold}</strong></span>
+                        )}
+                        {r.requestedUnit && (
+                          <span>Unit: {r.currentUnit} → <strong>{r.requestedUnit}</strong></span>
+                        )}
+                        {r.requestedStorage && (
+                          <span>Storage: {r.currentStorage || '—'} → <strong>{r.requestedStorage}</strong></span>
+                        )}
+                        {r.requestedExpiry && (
+                          <span>Expiry: {r.currentExpiry || '—'} → <strong>{r.requestedExpiry}</strong></span>
+                        )}
+                      </div>
+                      {r.note && <p className="inv-muted" style={{ fontSize: '0.8rem' }}>Staff note: {r.note}</p>}
+                      {r.status === 'pending' ? (
+                        <div className="inv-req-actions">
+                          <input
+                            className="inv-input"
+                            placeholder="Optional admin note..."
+                            value={reqNoteById[r.id] || ''}
+                            onChange={(e) => setReqNoteById((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                          />
+                          <button type="button" disabled={isBusy} onClick={() => handleApproveRequest(r)} className="inv-btn active">
+                            <Check size={14} /> {isBusy ? '...' : 'Approve'}
+                          </button>
+                          <button type="button" disabled={isBusy} onClick={() => handleRejectRequest(r)} className="inv-btn danger">
+                            <X size={14} /> Reject
+                          </button>
+                        </div>
+                      ) : r.adminNote ? (
+                        <p className="inv-muted" style={{ fontSize: '0.78rem' }}>Admin note: {r.adminNote}</p>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

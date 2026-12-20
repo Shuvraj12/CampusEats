@@ -68,6 +68,9 @@
 .stf-badge.password_changed { background: #d1fae5; color: #065f46; }
 .stf-badge.password_reset { background: #fef3c7; color: #92400e; }
 .stf-badge.status_change { background: #ffe4e6; color: #9f1239; }
+.stf-badge.suspended { background: #ffe4e6; color: #9f1239; }
+.stf-badge.expiry_update { background: #fef3c7; color: #92400e; }
+.stf-badge.inventory_request { background: #dbeafe; color: #1d4ed8; }
 
 .stf-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border: 1px solid #fecdd3; border-radius: 0.75rem; background: #fff1f2; color: #9f1239; font-size: 0.875rem; }
 .stf-success-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border: 1px solid #a7f3d0; border-radius: 0.75rem; background: #ecfdf5; color: #065f46; font-size: 0.875rem; }
