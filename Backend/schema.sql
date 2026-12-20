@@ -66,3 +66,49 @@ INSERT IGNORE INTO inventory_items (section, sku, name, storage, qty, threshold,
   ('dairy_grains', 'SLD-GRN-01', 'Basmati Rice', NULL, 50.00, 15.00, 'kg', '2027-08-15'),
   ('dairy_grains', 'SLD-GRN-02', 'Toor Dal', NULL, 22.00, 10.00, 'kg', '2027-08-01'),
   ('dairy_grains', 'SLD-GRN-03', 'Besan (Gram Flour)', NULL, 15.00, 6.00, 'kg', '2027-06-30');
+
+CREATE TABLE IF NOT EXISTS staff (
+  id                       INT AUTO_INCREMENT PRIMARY KEY,
+  username                 VARCHAR(50) NOT NULL UNIQUE,
+  name                     VARCHAR(100) NOT NULL,
+  role                     ENUM('manager', 'cashier', 'chef', 'helper', 'cleaner') NOT NULL DEFAULT 'cashier',
+  phone                    VARCHAR(20) NULL,
+  shift                    ENUM('morning', 'evening', 'full_day') NOT NULL DEFAULT 'full_day',
+  status                   ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+  password_hash            VARCHAR(255) NOT NULL,
+  must_change_password     TINYINT(1) NOT NULL DEFAULT 1,
+  temp_password_created_at TIMESTAMP NULL,
+  password_changed_at      TIMESTAMP NULL,
+  last_login_at            TIMESTAMP NULL,
+  last_logout_at           TIMESTAMP NULL,
+  created_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at               TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS staff_sessions (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  staff_id   INT NOT NULL,
+  login_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  logout_at  TIMESTAMP NULL,
+  FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
+  INDEX idx_staff_sessions_staff_id (staff_id),
+  INDEX idx_staff_sessions_login_at (login_at)
+);
+
+CREATE TABLE IF NOT EXISTS staff_activity_logs (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  staff_id     INT NOT NULL,
+  session_id   INT NULL,
+  action       ENUM('login', 'logout', 'sale', 'password_changed', 'password_reset', 'status_change') NOT NULL,
+  product_name VARCHAR(150) NULL,
+  quantity     DECIMAL(10, 2) NULL,
+  unit         VARCHAR(30) NULL,
+  amount       DECIMAL(10, 2) NULL,
+  notes        VARCHAR(255) NULL,
+  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
+  FOREIGN KEY (session_id) REFERENCES staff_sessions(id) ON DELETE SET NULL,
+  INDEX idx_staff_activity_staff_id (staff_id),
+  INDEX idx_staff_activity_action (action),
+  INDEX idx_staff_activity_created_at (created_at)
+);
