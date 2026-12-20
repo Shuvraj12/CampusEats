@@ -7,6 +7,8 @@ dotenv.config() // must run before db.js reads process.env
 const { connectDB, pool } = require('./config/db')
 const authRoutes = require('./routes/authRoutes')
 const inventoryRoutes = require('./routes/inventoryRoutes')
+const staffRoutes = require('./routes/staffRoutes')
+const staffAuthRoutes = require('./routes/staffAuthRoutes')
 
 if (!process.env.JWT_SECRET) {
   console.error('Missing required environment variable: JWT_SECRET')
@@ -26,6 +28,8 @@ app.use(express.json({ limit: '1mb' }))
 // Routes
 app.use('/api/auth', authRoutes)
 app.use('/api/inventory', inventoryRoutes)
+app.use('/api/staff', staffRoutes)
+app.use('/api/staff-auth', staffAuthRoutes)
 
 // Health check API
 app.get('/', (req, res) => {
